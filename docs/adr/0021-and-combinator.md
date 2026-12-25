@@ -18,6 +18,7 @@ XOR illegal states are unrepresentable (`enum`). AND was only a handwritten `str
 - Models and histories are **split** `(L::Model, R::Model)` and [`AndHistory`](symbol:AndHistory). Shared datamodel stays a handwritten struct with one `Model`.
 - [`AndNode::Left`](symbol:AndNode) / `Right` so `in_state` cannot mix regions.
 - `And` implements `try_update` (either region may Storm) and `update` via `unwrap_storm`.
+- `And` implements `project` as the union of both regions. Regions occupy disjoint bits, as in [[docs/adr/0023-chord-table-is-host-policy]]. The empty default would hide every flag from a host table.
 - Cross-talk is `Msg` (and each region's own model), never assigning the sibling's `Self`.
 
 ## Consequences
