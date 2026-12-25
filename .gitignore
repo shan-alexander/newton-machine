@@ -1,7 +1,6 @@
 /target
 .brain/
 *.brainbundle
-Cargo.lock
 .DS_Store
 *.swp
 Thumbs.db
