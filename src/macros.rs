@@ -102,6 +102,13 @@
 //! | `#[machine] impl Chart { init, update, view }` | `impl Machine for Chart` with your three methods + `in_state` / `configuration` as **ancestor walk** from `node()` + `impl Topology for Chart` forwarding to `Node` |
 //! | `newton_machine::perform!(self, dest, ctx, hist)` | `perform(self, self.node(), dest, dest.node(), ctx, hist)` |
 //!
+//! The optional [`Machine`](crate::Machine) methods go in the same block:
+//! `try_update`, `subscriptions`, `project`, `in_state`, `configuration`. Use the
+//! trait's signatures. They land in `impl Machine`, so
+//! [`Runtime`](crate::Runtime) calls yours; an `in_state` or `configuration` you
+//! write replaces the generated walk. Methods with any other name stay inherent
+//! methods on `Chart`.
+//!
 //! `update` stays **your** `match`. Entry/exit stay **your** [`crate::Transitional`].
 //! History sidecar, `Cmd`, and host I/O are unchanged.
 //!

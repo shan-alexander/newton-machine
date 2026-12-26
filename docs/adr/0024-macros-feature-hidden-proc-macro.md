@@ -40,7 +40,7 @@ Declarative `macro_rules!` (`perform!`) live in `newton-machine` (no extra crate
 
 1. **`#[derive(Topology)]`** on the **node-id enum**. Exactly one `#[topology(root)]`. Other variants `#[topology(parent = Variant)]`. Compile error on missing parent, two roots, or a cycle. Impl `Topology for TheEnum { type Node = Self; }`.
 2. **`#[derive(IntoNode)]`** on the **chart enum**. `#[into_node(NodeId)]`. Maps variant names to `NodeId` variants (`Connecting { .. }` → `Node::Connecting`). Impl `IntoNode`.
-3. **`#[machine(...)]`** on **`impl Chart { init; update; view; … }`**. Rewrites into `impl Machine for Chart` with associated types, ancestor-walk `in_state` / `configuration` via `IntoNode` + `Topology`, and `impl Topology for Chart` forwarding to `NodeId` (unless `no_topology`). Extra inherent methods stay on `impl Chart`.
+3. **`#[machine(...)]`** on **`impl Chart { init; update; view; … }`**. Rewrites into `impl Machine for Chart` with associated types, ancestor-walk `in_state` / `configuration` via `IntoNode` + `Topology`, and `impl Topology for Chart` forwarding to `NodeId` (unless `no_topology`). The optional trait methods (`try_update`, `subscriptions`, `project`, `in_state`, `configuration`) move into `impl Machine` when written in the block; the last two then replace the generated walk. Extra inherent methods stay on `impl Chart`.
 4. **`perform!(chart, dest, ctx, hist)`** — `macro_rules!` using `IntoNode::node`. Deletes the repeated from/to node arguments.
 
 `in_state` is **ancestor walk** from `node()`, not a generated mega-`match`. Root is in the configuration because it is on every path. Same law as handwritten connection.
