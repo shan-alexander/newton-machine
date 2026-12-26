@@ -3,7 +3,19 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{parse_macro_input, Error, FnArg, Ident, ImplItem, ItemImpl, Result, Token, Type};
+use syn::{
+    parse_macro_input, Error, FnArg, Ident, ImplItem, ItemImpl, Result, Token, Type, Visibility,
+};
+
+/// `Machine` methods an author may add. Left out, the trait default or the
+/// generated ancestor walk applies.
+const OPTIONAL_METHODS: [&str; 5] = [
+    "try_update",
+    "subscriptions",
+    "project",
+    "in_state",
+    "configuration",
+];
 
 struct Args {
     flags: Type,
@@ -137,6 +149,7 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
     let mut init = None;
     let mut update = None;
     let mut view_fn = None;
+    let mut optional = Vec::new();
     let mut extras = Vec::new();
 
     for item in impl_block.items.drain(..) {
@@ -144,6 +157,12 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
             ImplItem::Fn(f) if f.sig.ident == "init" => init = Some(f),
             ImplItem::Fn(f) if f.sig.ident == "update" => update = Some(f),
             ImplItem::Fn(f) if f.sig.ident == "view" => view_fn = Some(f),
+            ImplItem::Fn(mut f) if OPTIONAL_METHODS.iter().any(|name| f.sig.ident == name) => {
+                check_receiver(&f, &f.sig.ident.to_string())?;
+                // Trait methods take no visibility of their own.
+                f.vis = Visibility::Inherited;
+                optional.push(f);
+            }
             other => extras.push(other),
         }
     }
@@ -205,6 +224,49 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         }
     };
 
+    let written = |name: &str| optional.iter().any(|f| f.sig.ident == name);
+
+    let in_state_fn = if written("in_state") {
+        quote! {}
+    } else {
+        quote! {
+            fn in_state(&self, id: Self::NodeId) -> bool {
+                let mut n = <Self as ::newton_machine::IntoNode>::node(self);
+                loop {
+                    if n == id {
+                        return true;
+                    }
+                    match <Self as ::newton_machine::Topology>::parent(n) {
+                        ::core::option::Option::Some(p) => n = p,
+                        ::core::option::Option::None => return false,
+                    }
+                }
+            }
+        }
+    };
+
+    let configuration_fn = if written("configuration") {
+        quote! {}
+    } else {
+        quote! {
+            fn configuration(&self, out: &mut [Self::NodeId]) -> usize {
+                let mut n = <Self as ::newton_machine::IntoNode>::node(self);
+                let mut i = 0usize;
+                loop {
+                    if i >= out.len() {
+                        return i;
+                    }
+                    out[i] = n;
+                    i += 1;
+                    match <Self as ::newton_machine::Topology>::parent(n) {
+                        ::core::option::Option::Some(p) => n = p,
+                        ::core::option::Option::None => return i,
+                    }
+                }
+            }
+        }
+    };
+
     Ok(quote! {
         #extras_impl
 
@@ -222,35 +284,9 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
             #init
             #update
             #view_fn
-
-            fn in_state(&self, id: Self::NodeId) -> bool {
-                let mut n = <Self as ::newton_machine::IntoNode>::node(self);
-                loop {
-                    if n == id {
-                        return true;
-                    }
-                    match <Self as ::newton_machine::Topology>::parent(n) {
-                        ::core::option::Option::Some(p) => n = p,
-                        ::core::option::Option::None => return false,
-                    }
-                }
-            }
-
-            fn configuration(&self, out: &mut [Self::NodeId]) -> usize {
-                let mut n = <Self as ::newton_machine::IntoNode>::node(self);
-                let mut i = 0usize;
-                loop {
-                    if i >= out.len() {
-                        return i;
-                    }
-                    out[i] = n;
-                    i += 1;
-                    match <Self as ::newton_machine::Topology>::parent(n) {
-                        ::core::option::Option::Some(p) => n = p,
-                        ::core::option::Option::None => return i,
-                    }
-                }
-            }
+            #(#optional)*
+            #in_state_fn
+            #configuration_fn
         }
     })
 }
