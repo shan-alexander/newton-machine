@@ -194,3 +194,36 @@ mod optional_methods {
         assert_eq!(err.cap, 4);
     }
 }
+
+/// The node enum lives in another module and is never imported by name.
+mod qualified_node {
+    use newton_machine::prelude::*;
+
+    mod ids {
+        use newton_machine::Topology;
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Topology)]
+        pub enum Node {
+            #[topology(root)]
+            #[allow(dead_code)]
+            Root,
+            #[topology(parent = Root)]
+            Off,
+            #[topology(parent = Root)]
+            On,
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, IntoNode)]
+    #[into_node(ids::Node)]
+    enum Chart {
+        Off,
+        On { level: u8 },
+    }
+
+    #[test]
+    fn into_node_uses_the_whole_path() {
+        assert_eq!(Chart::Off.node(), ids::Node::Off);
+        assert_eq!(Chart::On { level: 3 }.node(), ids::Node::On);
+    }
+}

@@ -1,7 +1,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{parse_macro_input, Data, DeriveInput, Error, Fields, PathArguments, Result, Type};
+use syn::{parse_macro_input, Data, DeriveInput, Error, Fields, Result, Type};
 
 pub fn expand(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -24,12 +24,12 @@ fn expand_inner(input: &DeriveInput) -> Result<TokenStream2> {
         }
     };
 
-    let node_ident = type_to_ident(&node_ty).ok_or_else(|| {
-        Error::new_spanned(
+    if !matches!(node_ty, Type::Path(_)) {
+        return Err(Error::new_spanned(
             &node_ty,
-            "#[into_node(…)] expects a simple enum path, e.g. Node",
-        )
-    })?;
+            "#[into_node(…)] expects an enum path, e.g. Node or ids::Node",
+        ));
+    }
 
     let arms = data.variants.iter().map(|v| {
         let v_ident = &v.ident;
@@ -38,7 +38,7 @@ fn expand_inner(input: &DeriveInput) -> Result<TokenStream2> {
             Fields::Unnamed(_) => quote! { Self::#v_ident (..) },
             Fields::Named(_) => quote! { Self::#v_ident { .. } },
         };
-        quote! { #pat => #node_ident::#v_ident }
+        quote! { #pat => <#node_ty>::#v_ident }
     });
 
     let (impl_g, ty_g, where_c) = input.generics.split_for_impl();
@@ -70,19 +70,4 @@ fn parse_into_node_ty(input: &DeriveInput) -> Result<Type> {
             "#[derive(IntoNode)] requires #[into_node(NodeEnum)]",
         )
     })
-}
-
-fn type_to_ident(ty: &Type) -> Option<syn::Ident> {
-    match ty {
-        Type::Path(p) => p.path.get_ident().cloned().or_else(|| {
-            p.path.segments.last().and_then(|s| {
-                if matches!(s.arguments, PathArguments::None) {
-                    Some(s.ident.clone())
-                } else {
-                    None
-                }
-            })
-        }),
-        _ => None,
-    }
 }
