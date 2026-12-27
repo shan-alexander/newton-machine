@@ -51,6 +51,13 @@ impl Machine for AuthM {
     fn in_state(&self, id: &'static str) -> bool {
         matches!((id, self.0), ("anon", Auth::Anon) | ("user", Auth::User))
     }
+
+    fn project(&self) -> Bits {
+        Bits::bit(match self.0 {
+            Auth::Anon => 0,
+            Auth::User => 1,
+        })
+    }
 }
 
 struct SyncM(Sync);
@@ -88,9 +95,49 @@ impl Machine for SyncM {
     fn in_state(&self, id: &'static str) -> bool {
         matches!((id, self.0), ("idle", Sync::Idle) | ("busy", Sync::Busy))
     }
+
+    fn project(&self) -> Bits {
+        Bits::bit(match self.0 {
+            Sync::Idle => 8,
+            Sync::Busy => 9,
+        })
+    }
 }
 
 type Session = And<AuthM, SyncM>;
+
+#[test]
+fn project_is_the_union_of_both_regions() {
+    let (mut rt, _) = Runtime::<Session>::boot(((), ()));
+    assert_eq!(rt.project(), Bits::from_indices([0, 8]));
+
+    let _ = rt.apply(Msg::Login);
+    assert_eq!(rt.project(), Bits::from_indices([1, 8]));
+    let _ = rt.apply(Msg::Tick);
+    assert_eq!(rt.project(), Bits::from_indices([1, 9]));
+}
+
+#[test]
+fn nested_and_projects_every_region() {
+    // The inner pair sits on either side; both must reach the key.
+    let left = And {
+        left: And {
+            left: AuthM(Auth::User),
+            right: SyncM(Sync::Idle),
+        },
+        right: SyncM(Sync::Busy),
+    };
+    assert_eq!(left.project(), Bits::from_indices([1, 8, 9]));
+
+    let right = And {
+        left: SyncM(Sync::Busy),
+        right: And {
+            left: AuthM(Auth::User),
+            right: SyncM(Sync::Idle),
+        },
+    };
+    assert_eq!(right.project(), Bits::from_indices([1, 8, 9]));
+}
 
 #[test]
 fn document_order_left_then_right() {
