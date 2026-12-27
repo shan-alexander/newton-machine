@@ -130,10 +130,22 @@ impl<L> Sub<L> {
 
     /// Elm host diff: listeners to **start** (`new` \ `self`) and **stop**
     /// (`self` \ `new`). Equality is [`PartialEq`] on `L`, not pointer
-    /// identity. Duplicates are treated as a set.
+    /// identity. Duplicates are treated as a set: a listener that two
+    /// [`And`](crate::And) regions both request is started once, and stopped
+    /// once when neither requests it.
     ///
     /// More than one start or stop atom at once needs `alloc` (same as
     /// [`Sub::and`]).
+    ///
+    /// ```
+    /// use newton_machine::Sub;
+    ///
+    /// let off = Sub::none();
+    /// let on = Sub::single("clock");
+    /// assert_eq!(off.diff(&on).start, on);
+    /// assert_eq!(on.diff(&off).stop, on);
+    /// assert!(on.diff(&on).start.is_none());
+    /// ```
     pub fn diff(&self, new: &Self) -> Diff<L>
     where
         L: PartialEq + Clone,
@@ -141,12 +153,12 @@ impl<L> Sub<L> {
         let mut start = Self::none();
         let mut stop = Self::none();
         for l in new.iter() {
-            if !self.contains(l) {
+            if !self.contains(l) && !start.contains(l) {
                 start = start.and(Self::single(l.clone()));
             }
         }
         for l in self.iter() {
-            if !new.contains(l) {
+            if !new.contains(l) && !stop.contains(l) {
                 stop = stop.and(Self::single(l.clone()));
             }
         }
@@ -225,5 +237,28 @@ mod tests {
         assert!(!d.start.contains(&"feed"));
         assert!(d.stop.contains(&"clock"));
         assert!(!d.stop.contains(&"feed"));
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn diff_treats_duplicates_as_a_set() {
+        // Two And regions that each ask for the clock.
+        let both = Sub::single("clock").and(Sub::single("clock"));
+        let one = Sub::single("clock");
+        let none = Sub::none();
+
+        assert_eq!(none.diff(&both).start, one);
+        assert_eq!(both.diff(&none).stop, one);
+
+        // One region leaves: the other still needs the clock.
+        let left = both.diff(&one);
+        assert!(left.start.is_none());
+        assert!(left.stop.is_none());
+
+        let mixed = Sub::many(["clock", "feed", "clock", "keys", "feed"]);
+        assert_eq!(
+            none.diff(&mixed).start,
+            Sub::many(["clock", "feed", "keys"])
+        );
     }
 }
