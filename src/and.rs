@@ -13,6 +13,7 @@
 // rustbrain: [[docs/adr/0021-and-combinator]]
 // rustbrain: [[docs/adr/0007-virtual-concurrency-not-threads]]
 
+use crate::bits::Bits;
 use crate::combine::Combine;
 use crate::machine::{Boot, Machine};
 use crate::rtc::{unwrap_storm, Storm};
@@ -130,5 +131,14 @@ where
             AndNode::Left(n) => self.left.in_state(n),
             AndNode::Right(n) => self.right.in_state(n),
         }
+    }
+
+    /// Union of both regions' keys.
+    ///
+    /// The regions must project to disjoint bits; the crate does not check
+    /// that (see [`crate::Bits`]). Two regions of the same machine type share
+    /// their bits, so a set bit no longer says which region it came from.
+    fn project(&self) -> Bits {
+        self.left.project().union(self.right.project())
     }
 }
