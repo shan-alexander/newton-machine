@@ -133,6 +133,18 @@ where
         }
     }
 
+    /// Always writes nothing and returns `0`.
+    ///
+    /// `And` keeps the default [`Machine::configuration`]. Its node ids are
+    /// [`AndNode`]s, so listing both regions would first need a scratch buffer
+    /// of each region's own node ids, and this method allocates nothing. Ask
+    /// about one node with [`Machine::in_state`] and [`AndNode::Left`] or
+    /// [`AndNode::Right`] instead.
+    fn configuration(&self, out: &mut [Self::NodeId]) -> usize {
+        let _ = out;
+        0
+    }
+
     /// Union of both regions' keys.
     ///
     /// The regions must project to disjoint bits; the crate does not check
