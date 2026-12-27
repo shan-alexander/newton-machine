@@ -33,6 +33,8 @@ pub fn derive_topology(input: TokenStream) -> TokenStream {
 
 /// Map chart enum variants to a topology node enum **by name**.
 ///
+/// The attribute takes any path to the node enum: `Node` or `ids::Node`.
+///
 /// ```ignore
 /// #[derive(IntoNode)]
 /// #[into_node(Node)]
