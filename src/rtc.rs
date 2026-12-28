@@ -128,11 +128,22 @@ where
 }
 
 /// [`rtc`] with an explicit inbox size and drain cap `N`.
+///
+/// `N` must be at most [`u16::MAX`] (65535), because [`Storm`] reports the cap
+/// as a `u16`. A larger `N` is a compile-time error. Before this check,
+/// `N as u16` wrapped: `N = 65536` gave cap 0, and the first message already
+/// returned [`Storm`].
 pub fn rtc_n<M, C, F, const N: usize>(first: M, mut body: F) -> Result<C, Storm>
 where
     C: Combine,
     F: FnMut(M, &mut Inbox<M, N>) -> C,
 {
+    const {
+        assert!(
+            N <= u16::MAX as usize,
+            "rtc_n: drain cap N must be at most u16::MAX (65535)"
+        )
+    };
     let mut inbox = Inbox::<M, N>::new();
     inbox.push(first);
     let mut cmd = C::none();
@@ -182,6 +193,33 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err, Storm { cap: 4, drained: 4 });
+    }
+
+    #[test]
+    fn largest_cap_drains_up_to_n_messages() {
+        // N = u16::MAX is the largest cap; one below the value that used to wrap.
+        const N: usize = u16::MAX as usize;
+        let mut seen = 0u32;
+        rtc_n::<_, (), _, N>(1u16, |m, inbox| {
+            seen += 1;
+            if (m as usize) < N {
+                inbox.push(m + 1);
+            }
+        })
+        .unwrap();
+        assert_eq!(seen, u32::from(u16::MAX), "all N messages drained");
+
+        let err = rtc_n::<_, (), _, N>(0u16, |m, inbox| {
+            inbox.push(m.wrapping_add(1));
+        })
+        .unwrap_err();
+        assert_eq!(
+            err,
+            Storm {
+                cap: u16::MAX,
+                drained: u16::MAX
+            }
+        );
     }
 
     #[test]
