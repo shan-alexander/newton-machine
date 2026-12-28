@@ -51,6 +51,17 @@ impl<L> Sub<L> {
         }
     }
 
+    /// The same normal form as [`Sub::many`]: no `Many` with fewer than two
+    /// listeners. Takes the `Vec` as is, without copying it.
+    #[cfg(feature = "alloc")]
+    fn from_vec(mut v: Vec<L>) -> Self {
+        match v.len() {
+            0 => Self::None,
+            1 => Self::Single(v.pop().expect("len 1")),
+            _ => Self::Many(v),
+        }
+    }
+
     /// Borrowed listeners in document order.
     pub fn iter(&self) -> SubIter<'_, L> {
         match self {
@@ -95,28 +106,52 @@ impl<L> Sub<L> {
     }
 
     /// Concatenate listener bags. Two non-empty bags require `alloc`.
+    ///
+    /// When either side already holds a `Vec`, that buffer is reused, so a chain
+    /// of `and` calls (as in [`Sub::diff`]) grows one buffer instead of copying
+    /// every listener on each call.
+    ///
+    /// ```
+    /// use newton_machine::Sub;
+    ///
+    /// assert_eq!(Sub::none().and(Sub::single("clock")), Sub::single("clock"));
+    /// # #[cfg(feature = "alloc")]
+    /// # {
+    /// let s = Sub::single("clock").and(Sub::many(["feed", "keys"]));
+    /// assert_eq!(s.iter().copied().collect::<Vec<_>>(), ["clock", "feed", "keys"]);
+    /// # }
+    /// ```
     pub fn and(self, other: Self) -> Self {
         match (self, other) {
             (Self::None, x) | (x, Self::None) => x,
             #[cfg(feature = "alloc")]
-            (a, b) => {
-                let mut v = Vec::new();
-                match a {
-                    Self::None => {}
-                    Self::Single(x) => v.push(x),
-                    Self::Many(xs) => v.extend(xs),
-                }
-                match b {
-                    Self::None => {}
-                    Self::Single(x) => v.push(x),
-                    Self::Many(xs) => v.extend(xs),
-                }
-                Self::many(v)
-            }
+            (a, b) => Self::and_both(a, b),
             #[cfg(not(feature = "alloc"))]
             (Self::Single(_), Self::Single(_)) => {
                 panic!("Sub::and of two listeners needs feature `alloc`")
             }
+        }
+    }
+
+    /// [`Sub::and`] when both sides may hold listeners. Kept out of line so the
+    /// common `None` cases stay as small as they were.
+    #[cfg(feature = "alloc")]
+    fn and_both(a: Self, b: Self) -> Self {
+        match (a, b) {
+            (Self::None, x) | (x, Self::None) => x,
+            (Self::Many(mut xs), b) => {
+                match b {
+                    Self::None => {}
+                    Self::Single(x) => xs.push(x),
+                    Self::Many(ys) => xs.extend(ys),
+                }
+                Self::from_vec(xs)
+            }
+            (Self::Single(x), Self::Many(mut ys)) => {
+                ys.insert(0, x);
+                Self::from_vec(ys)
+            }
+            (Self::Single(x), Self::Single(y)) => Self::Many(alloc::vec![x, y]),
         }
     }
 
@@ -260,5 +295,48 @@ mod tests {
             none.diff(&mixed).start,
             Sub::many(["clock", "feed", "keys"])
         );
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn and_keeps_order_for_every_shape() {
+        let names = |s: &Sub<u8>| s.iter().copied().collect::<alloc::vec::Vec<_>>();
+        let one = |x| Sub::single(x);
+        let many = |xs: &[u8]| Sub::many(xs.iter().copied());
+        assert_eq!(names(&one(1).and(one(2))), [1, 2]);
+        assert_eq!(names(&one(1).and(many(&[2, 3]))), [1, 2, 3]);
+        assert_eq!(names(&many(&[1, 2]).and(one(3))), [1, 2, 3]);
+        assert_eq!(names(&many(&[1, 2]).and(many(&[3, 4]))), [1, 2, 3, 4]);
+        assert_eq!(Sub::<u8>::none().and(Sub::none()), Sub::none());
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn and_normalizes_hand_built_bags_like_many() {
+        // `Many` is public, so a caller can build one with fewer than two listeners.
+        let empty = Sub::<u8>::Many(alloc::vec::Vec::new());
+        assert_eq!(empty.clone().and(Sub::single(1)), Sub::single(1));
+        assert_eq!(Sub::single(1).and(empty), Sub::single(1));
+        let lone = Sub::Many(alloc::vec![1u8]);
+        assert_eq!(lone.and(Sub::single(2)), Sub::many([1, 2]));
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn and_appends_into_the_existing_buffer() {
+        let mut v = alloc::vec::Vec::with_capacity(16);
+        v.extend([0u8, 1]);
+        let ptr = v.as_ptr();
+        let mut s = Sub::Many(v);
+        for i in 2..16 {
+            s = s.and(Sub::single(i));
+        }
+        match &s {
+            Sub::Many(v) => {
+                assert_eq!(v.as_ptr(), ptr, "no new buffer");
+                assert_eq!(v.len(), 16);
+            }
+            other => panic!("expected Many, got {other:?}"),
+        }
     }
 }
