@@ -149,27 +149,49 @@ impl<C> Cmd<C> {
         }
         let attempted = self.len() + other.len();
         if attempted <= INLINE_CAP {
-            let mut slots: [Option<C>; INLINE_CAP] = [None, None, None, None];
-            let mut i = 0usize;
-            for a in self {
-                slots[i] = Some(a);
-                i += 1;
-            }
-            for a in other {
-                slots[i] = Some(a);
-                i += 1;
-            }
-            return Ok(Self {
-                inner: Inner::Inline {
-                    slots,
-                    len: i as u8,
-                },
-            });
+            return match self.inner {
+                Inner::Inline { mut slots, mut len } => {
+                    for a in other {
+                        slots[len as usize] = Some(a);
+                        len += 1;
+                    }
+                    Ok(Self {
+                        inner: Inner::Inline { slots, len },
+                    })
+                }
+                #[cfg(feature = "alloc")]
+                Inner::Heap(v) => {
+                    let mut slots: [Option<C>; INLINE_CAP] = [None, None, None, None];
+                    let mut i = 0usize;
+                    for a in v {
+                        slots[i] = Some(a);
+                        i += 1;
+                    }
+                    for a in other {
+                        slots[i] = Some(a);
+                        i += 1;
+                    }
+                    Ok(Self {
+                        inner: Inner::Inline {
+                            slots,
+                            len: i as u8,
+                        },
+                    })
+                }
+            };
         }
         #[cfg(feature = "alloc")]
         {
-            let mut v = Vec::with_capacity(attempted);
-            v.extend(self);
+            let mut v = match self.inner {
+                Inner::Heap(v) => v,
+                Inner::Inline { slots, len } => {
+                    let mut v = Vec::with_capacity(attempted);
+                    v.extend(IntoIter {
+                        kind: IntoKind::Inline { slots, i: 0, len },
+                    });
+                    v
+                }
+            };
             v.extend(other);
             Ok(Self {
                 inner: Inner::Heap(v),
@@ -395,6 +417,24 @@ mod tests {
         }
         assert_eq!(cmd.len(), INLINE_CAP + 1);
         assert_eq!(cmd.iter().copied().count(), INLINE_CAP + 1);
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn heap_and_preserves_order_across_combinations() {
+        let mut a = Cmd::none();
+        for i in 0u8..16 {
+            a = a.and(Cmd::single(i));
+        }
+        let inline = Cmd::single(16u8).and(Cmd::single(17));
+        let mut b = Cmd::none();
+        for i in 18u8..24 {
+            b = b.and(Cmd::single(i));
+        }
+        let combined = a.and(inline).and(b);
+        let got: alloc::vec::Vec<u8> = combined.into_iter().collect();
+        let expected: alloc::vec::Vec<u8> = (0u8..24).collect();
+        assert_eq!(got, expected);
     }
 
     #[cfg(not(feature = "alloc"))]

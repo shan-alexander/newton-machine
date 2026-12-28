@@ -229,6 +229,15 @@ fn cmd_concat(c: &mut Criterion<WallTime>) {
             )
         });
     });
+    g.bench_function("and_16_heap", |b| {
+        b.iter(|| {
+            let mut cmd = Cmd::none();
+            for i in 0u8..16 {
+                cmd = cmd.and(Cmd::single(black_box(i)));
+            }
+            black_box(cmd)
+        });
+    });
 
     g.finish();
 }
