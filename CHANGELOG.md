@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Docs: `And::configuration` says that it always writes nothing and returns `0`, and points to `in_state` with `AndNode::Left` or `AndNode::Right`. The behaviour is unchanged.
+- `Sub::and` appends into the `Vec` that one side already holds instead of copying both sides into a new one. Building a bag one listener at a time, as `Sub::diff` does, no longer copies every listener on each step: 16 listeners went from about 580 ns to 290 ns, and `diff` starting 16 from about 670 ns to 390 ns (`benches/compose.rs`, `sub_and`). Results and listener order are unchanged.
 
 ### Fixed
 

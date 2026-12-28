@@ -267,5 +267,30 @@ fn sub_diff(c: &mut Criterion<WallTime>) {
     g.finish();
 }
 
-criterion_group!(benches, and_vs_struct, cmd_concat, sub_diff);
+fn sub_and(c: &mut Criterion<WallTime>) {
+    let mut g = c.benchmark_group("sub_and");
+    g.warm_up_time(Duration::from_millis(400));
+    g.measurement_time(Duration::from_secs(2));
+    g.sample_size(80);
+
+    // The shape `Sub::diff` builds: one listener at a time.
+    g.bench_function("chain_16", |b| {
+        b.iter(|| {
+            let mut sub = Sub::none();
+            for i in 0u8..16 {
+                sub = sub.and(Sub::single(black_box(i)));
+            }
+            black_box(sub)
+        });
+    });
+    let old: Sub<u8> = Sub::none();
+    let new = Sub::many(0u8..16);
+    g.bench_function("diff_start_16", |b| {
+        b.iter(|| black_box(old.diff(black_box(&new))));
+    });
+
+    g.finish();
+}
+
+criterion_group!(benches, and_vs_struct, cmd_concat, sub_diff, sub_and);
 criterion_main!(benches);
