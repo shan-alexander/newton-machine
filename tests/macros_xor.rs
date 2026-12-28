@@ -227,3 +227,57 @@ mod qualified_node {
         assert_eq!(Chart::On { level: 3 }.node(), ids::Node::On);
     }
 }
+
+/// The block is an inherent impl, so its methods may carry a visibility.
+/// Moved into the trait impl unchanged, a visible method failed with E0449.
+mod visible_methods {
+    use super::{Node, Topology};
+    use newton_machine::prelude::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, IntoNode)]
+    #[into_node(Node)]
+    enum Chart {
+        Off,
+        On,
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Msg {
+        Toggle,
+    }
+
+    #[machine(model = (), msg = Msg, cmd = Cmd<u8>, view = bool, node_id = Node)]
+    impl Chart {
+        pub fn init(_: ()) -> Boot<Self> {
+            Boot::new(Chart::Off, (), (), Cmd::none())
+        }
+
+        pub(crate) fn update(&mut self, _: &mut (), _: &mut (), msg: Msg) -> Cmd<u8> {
+            match (*self, msg) {
+                (Chart::Off, Msg::Toggle) => *self = Chart::On,
+                (Chart::On, Msg::Toggle) => *self = Chart::Off,
+            }
+            Cmd::none()
+        }
+
+        pub fn view(&self, _: &()) -> bool {
+            matches!(self, Chart::On)
+        }
+
+        // An extra inherent method keeps its visibility.
+        pub fn is_on(&self) -> bool {
+            matches!(self, Chart::On)
+        }
+    }
+
+    #[test]
+    fn visible_init_update_view_reach_the_trait_impl() {
+        let (mut rt, _) = Runtime::<Chart>::boot(());
+        assert!(rt.in_state(Node::Off));
+        let _ = rt.apply(Msg::Toggle);
+        assert!(rt.in_state(Node::On));
+        assert!(rt.view());
+        assert!(rt.machine().is_on());
+        assert_eq!(<Chart as Topology>::parent(Node::On), Some(Node::Root));
+    }
+}
