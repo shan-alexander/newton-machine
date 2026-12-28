@@ -167,19 +167,19 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         }
     }
 
-    let init = init.ok_or_else(|| {
+    let mut init = init.ok_or_else(|| {
         Error::new_spanned(
             &impl_block.self_ty,
             "#[machine] impl must contain `fn init(...) -> Boot<Self>`",
         )
     })?;
-    let update = update.ok_or_else(|| {
+    let mut update = update.ok_or_else(|| {
         Error::new_spanned(
             &impl_block.self_ty,
             "#[machine] impl must contain `fn update(&mut self, model, history, msg) -> Cmd`",
         )
     })?;
-    let view_fn = view_fn.ok_or_else(|| {
+    let mut view_fn = view_fn.ok_or_else(|| {
         Error::new_spanned(
             &impl_block.self_ty,
             "#[machine] impl must contain `fn view(&self, model) -> View`",
@@ -188,6 +188,12 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
 
     check_receiver(&update, "update")?;
     check_receiver(&view_fn, "view")?;
+    // Trait methods take no visibility of their own. The block is inherent, so
+    // writing these with a visibility is natural there; moved unchanged, a
+    // visible one fails with E0449.
+    init.vis = Visibility::Inherited;
+    update.vis = Visibility::Inherited;
+    view_fn.vis = Visibility::Inherited;
     if has_self_receiver(&init) {
         return Err(Error::new_spanned(
             &init.sig,
