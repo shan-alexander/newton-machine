@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `#[machine]` keeps every version of `init`, `update` and `view`, such as versions written with mutually exclusive `#[cfg]` attributes. It used to keep only the last one and silently drop the others, which could remove the enabled method or hide a duplicate definition.
 - `rtc_n` rejects a drain cap `N` above `u16::MAX` (65535) at compile time. `N` was cast to `u16`, so `N = 65536` wrapped to cap 0 and the first message already returned `Storm`, and other large values got a smaller wrapped cap.
 - CI builds on Rust 1.80 again: `Cargo.lock` is now committed and holds dependency versions that support the stated MSRV. Newer releases of criterion's dependencies need edition 2024.
 - `And::project` returns the union of both regions. It used to return `Bits::EMPTY` even when both regions implemented `project`, so a host table keyed on it saw no flags. Regions must use disjoint bits.

@@ -151,12 +151,22 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
     let mut view_fn = None;
     let mut optional = Vec::new();
     let mut extras = Vec::new();
+    // Further versions of init, update and view, usually written with mutually
+    // exclusive #[cfg] attributes. Keep every one: rustc selects among them and
+    // reports duplicates that are enabled together.
+    let mut extra_required = Vec::new();
 
     for item in impl_block.items.drain(..) {
         match item {
-            ImplItem::Fn(f) if f.sig.ident == "init" => init = Some(f),
-            ImplItem::Fn(f) if f.sig.ident == "update" => update = Some(f),
-            ImplItem::Fn(f) if f.sig.ident == "view" => view_fn = Some(f),
+            ImplItem::Fn(f) if f.sig.ident == "init" => {
+                keep_required(&mut init, f, &mut extra_required)
+            }
+            ImplItem::Fn(f) if f.sig.ident == "update" => {
+                keep_required(&mut update, f, &mut extra_required)
+            }
+            ImplItem::Fn(f) if f.sig.ident == "view" => {
+                keep_required(&mut view_fn, f, &mut extra_required)
+            }
             ImplItem::Fn(mut f) if OPTIONAL_METHODS.iter().any(|name| f.sig.ident == name) => {
                 check_receiver(&f, &f.sig.ident.to_string())?;
                 // Trait methods take no visibility of their own.
@@ -199,6 +209,20 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
             &init.sig,
             "`init` is associated (`fn init(flags) -> Boot<Self>`), not a method",
         ));
+    }
+
+    for f in &mut extra_required {
+        f.vis = Visibility::Inherited;
+        if f.sig.ident == "init" {
+            if has_self_receiver(f) {
+                return Err(Error::new_spanned(
+                    &f.sig,
+                    "`init` is associated (`fn init(flags) -> Boot<Self>`), not a method",
+                ));
+            }
+        } else {
+            check_receiver(f, &f.sig.ident.to_string())?;
+        }
     }
 
     let self_ty = &impl_block.self_ty;
@@ -290,11 +314,24 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
             #init
             #update
             #view_fn
+            #(#extra_required)*
             #(#optional)*
             #in_state_fn
             #configuration_fn
         }
     })
+}
+
+fn keep_required(
+    first: &mut Option<syn::ImplItemFn>,
+    f: syn::ImplItemFn,
+    rest: &mut Vec<syn::ImplItemFn>,
+) {
+    if first.is_none() {
+        *first = Some(f);
+    } else {
+        rest.push(f);
+    }
 }
 
 fn has_self_receiver(f: &syn::ImplItemFn) -> bool {
