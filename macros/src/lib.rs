@@ -79,6 +79,10 @@ pub fn derive_into_node(input: TokenStream) -> TokenStream {
 /// contains them, so they need the trait's signatures. A written `in_state` or
 /// `configuration` replaces the generated one. Any other method stays an
 /// inherent method on the chart type.
+///
+/// Every version of a method written under `#[cfg]` is kept with its attributes,
+/// as in a handwritten impl. rustc compiles the enabled version and reports a
+/// duplicate if more than one is enabled.
 #[proc_macro_attribute]
 pub fn machine(attr: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand(attr, item)

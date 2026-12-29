@@ -109,6 +109,10 @@
 //! write replaces the generated walk. Methods with any other name stay inherent
 //! methods on `Chart`.
 //!
+//! Several versions of one method can be written with mutually exclusive
+//! `#[cfg]` attributes. Every version keeps its attributes, and rustc selects
+//! the enabled one.
+//!
 //! `update` stays **your** `match`. Entry/exit stay **your** [`crate::Transitional`].
 //! History sidecar, `Cmd`, and host I/O are unchanged.
 //!
