@@ -79,6 +79,12 @@ pub fn derive_into_node(input: TokenStream) -> TokenStream {
 /// contains them, so they need the trait's signatures. A written `in_state` or
 /// `configuration` replaces the generated one. Any other method stays an
 /// inherent method on the chart type.
+///
+/// Attributes on the block apply to every impl the macro generates: the
+/// [`Machine`](https://docs.rs/newton-machine/latest/newton_machine/trait.Machine.html)
+/// impl, the topology impl, and the inherent impl that keeps extra methods.
+/// This includes inner attributes, lint levels such as `#[allow(deprecated)]`,
+/// `#[doc(hidden)]` and `#[cfg_attr(...)]`.
 #[proc_macro_attribute]
 pub fn machine(attr: TokenStream, item: TokenStream) -> TokenStream {
     machine::expand(attr, item)

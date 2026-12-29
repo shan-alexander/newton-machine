@@ -201,6 +201,13 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         ));
     }
 
+    // The author's block becomes up to three impls; each one keeps its
+    // attributes. Emit inner attributes as outer ones, with the same scope.
+    for attr in &mut impl_block.attrs {
+        attr.style = syn::AttrStyle::Outer;
+    }
+    let attrs = &impl_block.attrs;
+
     let self_ty = &impl_block.self_ty;
     let (impl_g, _, where_c) = impl_block.generics.split_for_impl();
     let flags = &args.flags;
@@ -210,6 +217,7 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         quote! {}
     } else {
         quote! {
+            #(#attrs)*
             impl #impl_g #self_ty #where_c {
                 #(#extras)*
             }
@@ -220,6 +228,7 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         quote! {}
     } else {
         quote! {
+            #(#attrs)*
             impl #impl_g ::newton_machine::Topology for #self_ty #where_c {
                 type Node = #node_id;
 
@@ -277,6 +286,8 @@ fn expand_inner(args: Args, mut impl_block: ItemImpl) -> Result<TokenStream2> {
         #extras_impl
 
         #topology_impl
+
+        #(#attrs)*
 
         impl #impl_g ::newton_machine::Machine for #self_ty #where_c {
             type Flags = #flags;
