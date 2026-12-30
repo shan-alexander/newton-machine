@@ -127,34 +127,39 @@ fn rtc_drain(c: &mut Criterion<WallTime>) {
         b.iter(|| black_box(rtc::<u8, Cmd<u8>, _>(0, |m, _| Cmd::single(m)).unwrap()));
     });
 
-    g.bench_function("drain_8", |b| {
-        b.iter(|| {
-            black_box(
-                rtc::<u8, Cmd<u8>, _>(0, |m, inbox| {
-                    if m + 1 < 8 {
-                        inbox.push(m + 1);
-                    }
-                    Cmd::single(m)
-                })
-                .unwrap(),
-            )
+    // More than INLINE_CAP (4) atoms per step spills Cmd to the heap and
+    // panics without `alloc`.
+    #[cfg(feature = "alloc")]
+    {
+        g.bench_function("drain_8", |b| {
+            b.iter(|| {
+                black_box(
+                    rtc::<u8, Cmd<u8>, _>(0, |m, inbox| {
+                        if m + 1 < 8 {
+                            inbox.push(m + 1);
+                        }
+                        Cmd::single(m)
+                    })
+                    .unwrap(),
+                )
+            });
         });
-    });
 
-    // Default cap is 32. 31 follow-ups is a legal (if rude) step.
-    g.bench_function("drain_31", |b| {
-        b.iter(|| {
-            black_box(
-                rtc::<u8, Cmd<u8>, _>(0, |m, inbox| {
-                    if m + 1 < 31 {
-                        inbox.push(m + 1);
-                    }
-                    Cmd::single(m)
-                })
-                .unwrap(),
-            )
+        // Default cap is 32. 31 follow-ups is a legal (if rude) step.
+        g.bench_function("drain_31", |b| {
+            b.iter(|| {
+                black_box(
+                    rtc::<u8, Cmd<u8>, _>(0, |m, inbox| {
+                        if m + 1 < 31 {
+                            inbox.push(m + 1);
+                        }
+                        Cmd::single(m)
+                    })
+                    .unwrap(),
+                )
+            });
         });
-    });
+    }
 
     g.finish();
 }
