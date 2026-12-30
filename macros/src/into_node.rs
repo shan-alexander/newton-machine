@@ -62,6 +62,12 @@ fn parse_into_node_ty(input: &DeriveInput) -> Result<Type> {
         if !attr.path().is_ident("into_node") {
             continue;
         }
+        if found.is_some() {
+            return Err(Error::new_spanned(
+                attr,
+                "duplicate #[into_node(…)]; specify the node enum only once",
+            ));
+        }
         found = Some(attr.parse_args::<Type>()?);
     }
     found.ok_or_else(|| {
@@ -70,4 +76,39 @@ fn parse_into_node_ty(input: &DeriveInput) -> Result<Type> {
             "#[derive(IntoNode)] requires #[into_node(NodeEnum)]",
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_into_node_attributes_are_errors() {
+        for second in ["Node", "ids::Other"] {
+            let input = syn::parse_str::<DeriveInput>(&format!(
+                "#[into_node(Node)]
+                 #[into_node({second})]
+                 enum Chart {{ Off }}"
+            ))
+            .unwrap();
+            let err = expand_inner(&input).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "duplicate #[into_node(…)]; specify the node enum only once"
+            );
+        }
+    }
+
+    #[test]
+    fn single_into_node_attribute_is_accepted() {
+        for path in ["Node", "ids::Node"] {
+            let input = syn::parse_str::<DeriveInput>(&format!(
+                "/// A chart.
+                 #[into_node({path})]
+                 enum Chart {{ Off }}"
+            ))
+            .unwrap();
+            assert!(expand_inner(&input).is_ok());
+        }
+    }
 }

@@ -45,9 +45,21 @@ fn expand_inner(input: &DeriveInput) -> Result<TokenStream2> {
             }
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("root") {
+                    if is_root {
+                        return Err(meta.error(format!(
+                            "duplicate #[topology(root)] on `{}`; specify `root` only once",
+                            v.ident
+                        )));
+                    }
                     is_root = true;
                     Ok(())
                 } else if meta.path.is_ident("parent") {
+                    if parent.is_some() {
+                        return Err(meta.error(format!(
+                            "duplicate #[topology(parent = …)] on `{}`; specify `parent` only once",
+                            v.ident
+                        )));
+                    }
                     let value = meta.value()?;
                     parent = Some(value.parse::<Ident>()?);
                     Ok(())
@@ -161,4 +173,73 @@ fn find_cycle(metas: &[VariantMeta]) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(src: &str) -> Result<TokenStream2> {
+        expand_inner(&syn::parse_str::<DeriveInput>(src).unwrap())
+    }
+
+    #[test]
+    fn repeated_topology_attributes_are_errors() {
+        for (variant, expected) in [
+            (
+                "#[topology(root)] #[topology(root)] Root",
+                "duplicate #[topology(root)] on `Root`; specify `root` only once",
+            ),
+            (
+                "#[topology(root, root)] Root",
+                "duplicate #[topology(root)] on `Root`; specify `root` only once",
+            ),
+        ] {
+            let err = check(&format!("enum Node {{ {variant} }}")).unwrap_err();
+            assert_eq!(err.to_string(), expected);
+        }
+        for second in ["#[topology(parent = Root)]", "#[topology(parent = Off)]"] {
+            let src = format!(
+                "enum Node {{
+                    #[topology(root)] Root,
+                    #[topology(parent = Root)] Off,
+                    #[topology(parent = Root)] {second} On,
+                }}"
+            );
+            let err = check(&src).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "duplicate #[topology(parent = …)] on `On`; specify `parent` only once"
+            );
+        }
+        let err = check(
+            "enum Node {
+                #[topology(root)] Root,
+                #[topology(parent = Root, parent = Root)] Off,
+            }",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "duplicate #[topology(parent = …)] on `Off`; specify `parent` only once"
+        );
+    }
+
+    #[test]
+    fn single_topology_attributes_and_existing_errors_are_preserved() {
+        assert!(check(
+            "/// A documented tree.
+            enum Node {
+                /// The root.
+                #[topology(root)] Root,
+                #[topology(parent = Root)] Off,
+                #[topology()]
+                #[topology(parent = Off)]
+                Deep,
+            }"
+        )
+        .is_ok());
+        let err = check("enum Node { #[topology(root, parent = Root)] Root }").unwrap_err();
+        assert_eq!(err.to_string(), "#[topology(root)] cannot also set parent");
+    }
 }
