@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn and_keeps_order_for_every_shape() {
         let names = |s: &Sub<u8>| s.iter().copied().collect::<alloc::vec::Vec<_>>();
-        let one = |x| Sub::single(x);
+        let one = Sub::single;
         let many = |xs: &[u8]| Sub::many(xs.iter().copied());
         assert_eq!(names(&one(1).and(one(2))), [1, 2]);
         assert_eq!(names(&one(1).and(many(&[2, 3]))), [1, 2, 3]);

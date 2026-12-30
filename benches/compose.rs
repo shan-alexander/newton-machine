@@ -218,26 +218,29 @@ fn cmd_concat(c: &mut Criterion<WallTime>) {
     });
     // Fifth atom: heap with default `alloc`. This is the spill, not the
     // common perform(exit, enter) path.
-    g.bench_function("and_5_heap", |b| {
-        b.iter(|| {
-            black_box(
-                Cmd::single(1u8)
-                    .and(Cmd::single(2))
-                    .and(Cmd::single(3))
-                    .and(Cmd::single(4))
-                    .and(Cmd::single(5)),
-            )
+    #[cfg(feature = "alloc")]
+    {
+        g.bench_function("and_5_heap", |b| {
+            b.iter(|| {
+                black_box(
+                    Cmd::single(1u8)
+                        .and(Cmd::single(2))
+                        .and(Cmd::single(3))
+                        .and(Cmd::single(4))
+                        .and(Cmd::single(5)),
+                )
+            });
         });
-    });
-    g.bench_function("and_16_heap", |b| {
-        b.iter(|| {
-            let mut cmd = Cmd::none();
-            for i in 0u8..16 {
-                cmd = cmd.and(Cmd::single(black_box(i)));
-            }
-            black_box(cmd)
+        g.bench_function("and_16_heap", |b| {
+            b.iter(|| {
+                let mut cmd = Cmd::none();
+                for i in 0u8..16 {
+                    cmd = cmd.and(Cmd::single(black_box(i)));
+                }
+                black_box(cmd)
+            });
         });
-    });
+    }
 
     g.finish();
 }
@@ -251,8 +254,6 @@ fn sub_diff(c: &mut Criterion<WallTime>) {
 
     let none = Sub::<&'static str>::none();
     let one = Sub::single("clock");
-    let two = Sub::many(["clock", "feed"]);
-    let swap = Sub::many(["feed", "keys"]);
 
     g.bench_function("none_to_one", |b| {
         b.iter(|| black_box(none.diff(black_box(&one))));
@@ -260,13 +261,19 @@ fn sub_diff(c: &mut Criterion<WallTime>) {
     g.bench_function("unchanged_one", |b| {
         b.iter(|| black_box(one.diff(black_box(&one))));
     });
-    g.bench_function("swap_two", |b| {
-        b.iter(|| black_box(two.diff(black_box(&swap))));
-    });
+    #[cfg(feature = "alloc")]
+    {
+        let two = Sub::many(["clock", "feed"]);
+        let swap = Sub::many(["feed", "keys"]);
+        g.bench_function("swap_two", |b| {
+            b.iter(|| black_box(two.diff(black_box(&swap))));
+        });
+    }
 
     g.finish();
 }
 
+#[cfg(feature = "alloc")]
 fn sub_and(c: &mut Criterion<WallTime>) {
     let mut g = c.benchmark_group("sub_and");
     g.warm_up_time(Duration::from_millis(400));
@@ -292,5 +299,8 @@ fn sub_and(c: &mut Criterion<WallTime>) {
     g.finish();
 }
 
+#[cfg(feature = "alloc")]
 criterion_group!(benches, and_vs_struct, cmd_concat, sub_diff, sub_and);
+#[cfg(not(feature = "alloc"))]
+criterion_group!(benches, and_vs_struct, cmd_concat, sub_diff);
 criterion_main!(benches);
