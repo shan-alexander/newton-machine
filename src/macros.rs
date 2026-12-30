@@ -118,6 +118,7 @@
 //! - `in_state(leaf)` is true only when `node()` is that leaf or a descendant.
 //! - `configuration(&mut buf)` writes leaf then parents, inner first.
 //! - Cycle / two roots / unknown `parent =` → **compile error** on the variant, not a runtime panic.
+//! - Repeated `#[topology(…)]` setting, repeated `#[into_node(…)]` attribute, or repeated `#[machine(…)]` key → **compile error** on the repetition.
 //! - Missing `init` / `update` / `view` in the `#[machine] impl` → compile error naming the method.
 //!
 //! # What the macros will never do

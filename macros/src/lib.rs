@@ -15,6 +15,10 @@ mod topology;
 /// Exactly one variant is `#[topology(root)]`. Every other variant is
 /// `#[topology(parent = OtherVariant)]`. Cycle or unknown parent → compile error.
 ///
+/// Each variant specifies `root` or `parent` only once. Repeating either one,
+/// whether in the same attribute or in separate attributes, is a compile error
+/// on the repeated setting.
+///
 /// ```ignore
 /// #[derive(Clone, Copy, PartialEq, Eq, Topology)]
 /// enum Node {
@@ -34,6 +38,8 @@ pub fn derive_topology(input: TokenStream) -> TokenStream {
 /// Map chart enum variants to a topology node enum **by name**.
 ///
 /// The attribute takes any path to the node enum: `Node` or `ids::Node`.
+/// Write `#[into_node(…)]` only once; a repeated attribute is a compile error
+/// on that repeated attribute.
 ///
 /// ```ignore
 /// #[derive(IntoNode)]
@@ -73,6 +79,9 @@ pub fn derive_into_node(input: TokenStream) -> TokenStream {
 /// ```
 ///
 /// Defaults: `flags = ()`, `history = ()`.
+///
+/// Each key may appear only once. A repeated key is a compile error on the
+/// repeated key.
 ///
 /// The optional `Machine` methods `try_update`, `subscriptions`, `project`,
 /// `in_state` and `configuration` go into the `Machine` impl when the block

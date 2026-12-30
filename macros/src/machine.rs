@@ -81,7 +81,31 @@ impl Parse for Args {
             ));
         }
         let list = Punctuated::<ArgAssign, Token![,]>::parse_terminated(input)?;
+        const KEYS: [&str; 8] = [
+            "flags",
+            "model",
+            "msg",
+            "cmd",
+            "view",
+            "history",
+            "node_id",
+            "no_topology",
+        ];
+        let mut seen = 0u8;
         for a in list {
+            if let Some(index) = KEYS.iter().position(|key| a.key == key) {
+                let bit = 1u8 << index;
+                if seen & bit != 0 {
+                    return Err(Error::new_spanned(
+                        &a.key,
+                        format!(
+                            "duplicate #[machine] key `{}`; specify each key only once",
+                            a.key
+                        ),
+                    ));
+                }
+                seen |= bit;
+            }
             match a.key.to_string().as_str() {
                 "flags" => args.flags = ty(a)?,
                 "model" => args.model = Some(ty(a)?),
@@ -309,4 +333,40 @@ fn check_receiver(f: &syn::ImplItemFn, name: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_machine_keys_are_errors() {
+        for (key, first, second) in [
+            ("flags", "flags = ()", "flags = u8"),
+            ("model", "model = ()", "model = u8"),
+            ("msg", "msg = ()", "msg = u8"),
+            ("cmd", "cmd = ()", "cmd = u8"),
+            ("view", "view = ()", "view = u8"),
+            ("history", "history = ()", "history = u8"),
+            ("node_id", "node_id = ()", "node_id = Node"),
+            ("no_topology", "no_topology", "no_topology"),
+        ] {
+            let src = format!("{first}, {second}");
+            let err = syn::parse_str::<Args>(&src).err().expect(&src);
+            assert_eq!(
+                err.to_string(),
+                format!("duplicate #[machine] key `{key}`; specify each key only once")
+            );
+        }
+    }
+
+    #[test]
+    fn distinct_machine_keys_are_accepted() {
+        assert!(syn::parse_str::<Args>(
+            "model = (), msg = (), cmd = (), view = bool, node_id = (), flags = (), history = (), no_topology,"
+        )
+        .is_ok());
+        let err = syn::parse_str::<Args>("unknown, unknown").err().unwrap();
+        assert_eq!(err.to_string(), "unknown #[machine] key `unknown`");
+    }
 }
