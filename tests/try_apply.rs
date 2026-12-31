@@ -48,3 +48,28 @@ fn apply_panics_on_storm() {
     let (mut rt, _) = Runtime::<Loop>::boot(());
     rt.apply(0);
 }
+
+#[test]
+fn rtc_n_zero_cap_returns_storm_without_running_body() {
+    let mut called = false;
+    let result = newton_machine::rtc::rtc_n::<u8, (), _, 0>(1, |_, _| {
+        called = true;
+    });
+    assert_eq!(
+        result,
+        Err(newton_machine::rtc::Storm { cap: 0, drained: 0 })
+    );
+    assert!(!called);
+}
+
+#[test]
+fn rtc_n_one_processes_one_message_and_reports_excess() {
+    let ok = newton_machine::rtc::rtc_n::<u8, (), _, 1>(1, |_, _| {});
+    assert_eq!(ok, Ok(()));
+
+    let looped = newton_machine::rtc::rtc_n::<u8, (), _, 1>(1, |m, inbox| inbox.push(m));
+    assert_eq!(
+        looped,
+        Err(newton_machine::rtc::Storm { cap: 1, drained: 1 })
+    );
+}
