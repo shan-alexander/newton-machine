@@ -109,7 +109,14 @@ impl<M: Machine> Runtime<M> {
     }
 
     /// [`Machine::project`]: compact key for a
-    /// host [`ChordTable`](crate::ChordTable) (or the host’s own map).
+    #[cfg_attr(
+        feature = "alloc",
+        doc = "host [`ChordTable`](crate::ChordTable) (or the host’s own map)."
+    )]
+    #[cfg_attr(
+        not(feature = "alloc"),
+        doc = "host `ChordTable` (with the `alloc` feature) or the host’s own map."
+    )]
     /// Not a Harel node.
     #[inline]
     pub fn project(&self) -> crate::bits::Bits {

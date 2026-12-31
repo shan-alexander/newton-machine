@@ -128,7 +128,14 @@ pub trait Machine {
     }
 
     /// Compact bitset of the live configuration. Host
-    /// [`crate::ChordTable`]s (or a host `HashMap`) index this;
+    #[cfg_attr(
+        feature = "alloc",
+        doc = "[`crate::ChordTable`]s (or a host `HashMap`) index this;"
+    )]
+    #[cfg_attr(
+        not(feature = "alloc"),
+        doc = "`ChordTable`s (with the `alloc` feature) or host `HashMap`s index this;"
+    )]
     /// [`crate::Machine::update`] does not.
     ///
     /// Default: empty. Override when the host needs a `u128` key. Orthogonal

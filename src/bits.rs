@@ -1,7 +1,14 @@
 //! Compact configuration key. Not a Harel node, not a string id.
 //!
 //! A Newton machine names **what is true** as nested ADTs. A host policy
-//! table ([`ChordTable`](crate::ChordTable), or the host’s own map) indexes
+#![cfg_attr(
+    feature = "alloc",
+    doc = "table ([`ChordTable`](crate::ChordTable), or the host’s own map) indexes"
+)]
+#![cfg_attr(
+    not(feature = "alloc"),
+    doc = "table (`ChordTable`, which requires the `alloc` feature, or the host’s own map) indexes"
+)]
 //! a bitset projected from that configuration. [`Bits`] is that projection:
 //! up to 128 independent flags, `Copy`, no heap.
 //!
