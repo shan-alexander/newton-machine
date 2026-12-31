@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `#[into_node(ids::Node)]` works without importing `Node`. The derive kept only the last path segment in its match arms, so a qualified path failed to compile.
 - `Sub::diff` lists each listener once. A listener requested twice, such as by both regions of an `And`, came back twice in `start` or `stop`, so a host started two timers for it.
 - `#[machine]` accepts `init`, `update` and `view` written with a visibility, such as `pub fn update`. The block is an inherent impl, so that is allowed there, but the macro moved the methods into the `Machine` impl unchanged and the build failed with E0449 (visibility qualifiers are not permitted here). The five optional methods already dropped their visibility.
+- `rtc_n` with a drain cap `N = 0` returns `Storm { cap: 0, drained: 0 }` without running the body. Previously it dropped the first message and returned `Ok` with no command, as if the step had succeeded. Nonzero caps are unchanged.
 
 ## [0.2.1] - 2026-08-29
 

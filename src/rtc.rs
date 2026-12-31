@@ -133,6 +133,27 @@ where
 /// as a `u16`. A larger `N` is a compile-time error. Before this check,
 /// `N as u16` wrapped: `N = 65536` gave cap 0, and the first message already
 /// returned [`Storm`].
+///
+/// # Errors
+///
+/// Returns [`Storm`] when the drain would exceed `N` messages or the inbox
+/// overflows. With `N = 0`, the first message already exceeds the cap: the
+/// function returns `Storm { cap: 0, drained: 0 }` without calling `body`.
+///
+/// # Example
+///
+/// ```
+/// use newton_machine::rtc::{rtc_n, Storm};
+///
+/// let mut seen = 0;
+/// rtc_n::<_, (), _, 1>(1u8, |m, _| seen = m).unwrap();
+/// assert_eq!(seen, 1);
+///
+/// let zero = rtc_n::<u8, (), _, 0>(1, |_, _| {
+///     panic!("a zero cap processes no messages");
+/// });
+/// assert_eq!(zero, Err(Storm { cap: 0, drained: 0 }));
+/// ```
 pub fn rtc_n<M, C, F, const N: usize>(first: M, mut body: F) -> Result<C, Storm>
 where
     C: Combine,
@@ -144,6 +165,10 @@ where
             "rtc_n: drain cap N must be at most u16::MAX (65535)"
         )
     };
+    if N == 0 {
+        // The inbox cannot hold even the first message.
+        return Err(Storm { cap: 0, drained: 0 });
+    }
     let mut inbox = Inbox::<M, N>::new();
     inbox.push(first);
     let mut cmd = C::none();
